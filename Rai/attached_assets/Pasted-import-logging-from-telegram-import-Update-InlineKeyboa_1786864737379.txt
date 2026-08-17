@@ -1,0 +1,580 @@
+import logging
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+# Emoji-based fair games
+from games_emoji import dart, dice, bowl, ball, bask, slots
+
+# ─────────────────────────────────────────────
+BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
+# ─────────────────────────────────────────────
+
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO
+)
+logger = logging.getLogger(__name__)
+
+
+# ══════════════════════════════════════════════
+#  HELPERS
+# ══════════════════════════════════════════════
+
+def main_menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎮 Play",       callback_data="play")],
+        [InlineKeyboardButton("💸 Withdraw",   callback_data="withdraw"),
+         InlineKeyboardButton("💰 Deposit",    callback_data="deposit")],
+        [InlineKeyboardButton("👤 Profile",    callback_data="profile"),
+         InlineKeyboardButton("🎁 Bonuses",   callback_data="bonuses")],
+    ])
+
+async def game_placeholder(update: Update, context: ContextTypes.DEFAULT_TYPE, name: str):
+    await update.message.reply_text(
+        f"🎮 <b>{name}</b>\n\n"
+        f"Game logic coming soon!\n"
+        f"💰 Your balance: $0.00",
+        parse_mode="HTML"
+    )
+
+
+# ══════════════════════════════════════════════
+#  ACCOUNT COMMANDS
+# ══════════════════════════════════════════════
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    text = (
+        f"🐱 Welcome to <b>Raika Game</b>\n\n"
+        f"⭐ <b>Raika Game</b> is the best online mini-games on Telegram\n\n"
+        f"📣 How to start winning?\n"
+        f"1. Make sure you have a balance. You can top up via the \"Top up\" button.\n"
+        f"2. Join one of our groups from the catalog.\n"
+        f"3. Enter the /play command and start playing!\n\n"
+        f"🎮 Balance: $0.00\n"
+        f"👑 Wagers: $0.00\n\n"
+        f"🌐 About us\n"
+        f"Portal | Channel | Chat | Support | FAQ"
+    )
+    await update.message.reply_text(text, reply_markup=main_menu_keyboard(), parse_mode="HTML")
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (
+        "❓ <b>Commands List</b>\n\n"
+        "<b>📋 Account</b>\n"
+        "/start — Menu\n"
+        "/profile — Profile\n"
+        "/balance — Balance\n"
+        "/referral — Referral system\n"
+        "/bonus — Bonuses\n"
+        "/quests — Quests\n"
+        "/send — Transfer to user\n"
+        "/deposit — Deposit\n"
+        "/withdrawal — Withdrawal\n\n"
+        "<b>🎮 Games</b>\n"
+        "/dice — Play Dice 🎲\n"
+        "/fate — Play Fate 🎲\n"
+        "/slots — Play Slot 🎰\n"
+        "/bowl — Play Bowling 🎳\n"
+        "/dart — Play Dart 🎯\n"
+        "/ball — Play Football ⚽\n"
+        "/bask — Play Basketball 🏀\n"
+        "/predict — Play Predict 🎲\n"
+        "/mines — Play Mines 💣\n"
+        "/tower — Play Tower 🏗\n"
+        "/roulette — Play Roulette 🃏\n"
+        "/wheel — Play Wheel 🎡\n"
+        "/hearts — Play Hearts 💗\n"
+        "/flip — Play Flip 🌑\n"
+        "/crash — Play Crash 🚀\n"
+        "/plinko — Play Plinko 🟡\n"
+        "/roll — Play Roll 🌀\n"
+        "/blackjack — Play BlackJack ♠\n"
+        "/hilo — Play Hilo ⬆\n"
+        "/rr — Russian Roulette 🔫\n"
+        "/limbo — Play Limbo ⬆\n"
+        "/keno — Play Keno 💎\n"
+        "/chicken — Play Chicken 🍗\n"
+        "/67 — Play 67 🎲\n"
+        "/emoji — Play Emoji 🌸\n"
+        "/rps — Play RPS ⛰\n"
+        "/claw — Play Claw Machine 🕹\n"
+        "/fish — Play Fishing 🎣\n"
+        "/luckyrow — Play Lucky Row 🎲\n\n"
+        "<b>ℹ️ Other</b>\n"
+        "/rank — Rank 🥇\n"
+        "/vip — VIP status 👑\n"
+        "/weekly — Weekly bonus 🎁\n"
+        "/matches — Game history 📋\n"
+        "/race — Race 🏎\n"
+        "/housebal — Bot balance 🏦\n"
+        "/settings — Settings ⚙️\n"
+    )
+    await update.message.reply_text(text, parse_mode="HTML")
+
+async def play(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎲 Dice",       callback_data="game_dice"),
+         InlineKeyboardButton("🎰 Slots",       callback_data="game_slots")],
+        [InlineKeyboardButton("🎳 Bowl",        callback_data="game_bowl"),
+         InlineKeyboardButton("🎯 Dart",        callback_data="game_dart")],
+        [InlineKeyboardButton("⚽ Football",   callback_data="game_ball"),
+         InlineKeyboardButton("🏀 Basketball", callback_data="game_bask")],
+        [InlineKeyboardButton("💣 Mines",       callback_data="game_mines"),
+         InlineKeyboardButton("🏗 Tower",       callback_data="game_tower")],
+        [InlineKeyboardButton("🚀 Crash",       callback_data="game_crash"),
+         InlineKeyboardButton("🟡 Plinko",      callback_data="game_plinko")],
+        [InlineKeyboardButton("♠ BlackJack",   callback_data="game_blackjack"),
+         InlineKeyboardButton("🃏 Roulette",   callback_data="game_roulette")],
+        [InlineKeyboardButton("🎡 Wheel",       callback_data="game_wheel"),
+         InlineKeyboardButton("🌑 Flip",        callback_data="game_flip")],
+        [InlineKeyboardButton("💗 Hearts",      callback_data="game_hearts"),
+         InlineKeyboardButton("🌀 Roll",        callback_data="game_roll")],
+        [InlineKeyboardButton("⬆ Hilo",        callback_data="game_hilo"),
+         InlineKeyboardButton("⬆ Limbo",       callback_data="game_limbo")],
+        [InlineKeyboardButton("🔫 Russ. Roulette", callback_data="game_rr"),
+         InlineKeyboardButton("💎 Keno",        callback_data="game_keno")],
+        [InlineKeyboardButton("🍗 Chicken",     callback_data="game_chicken"),
+         InlineKeyboardButton("🎲 67",          callback_data="game_67")],
+        [InlineKeyboardButton("🌸 Emoji",       callback_data="game_emoji"),
+         InlineKeyboardButton("⛰ RPS",          callback_data="game_rps")],
+        [InlineKeyboardButton("🕹 Claw",        callback_data="game_claw"),
+         InlineKeyboardButton("🎣 Fish",        callback_data="game_fish")],
+        [InlineKeyboardButton("🎲 Lucky Row",   callback_data="game_luckyrow"),
+         InlineKeyboardButton("🎲 Fate",        callback_data="game_fate")],
+        [InlineKeyboardButton("🎲 Predict",     callback_data="game_predict"),
+         InlineKeyboardButton("🏎 Race",        callback_data="game_race")],
+        [InlineKeyboardButton("⬅ Back",         callback_data="back_main")],
+    ])
+    await update.message.reply_text("🎮 <b>Choose a game to play:</b>", reply_markup=keyboard, parse_mode="HTML")
+
+async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    await update.message.reply_text(
+        f"👤 <b>Profile</b>\n\n"
+        f"🆔 ID: <code>{user.id}</code>\n"
+        f"👤 Name: {user.full_name}\n"
+        f"💰 Balance: $0.00\n"
+        f"👑 Wagers: $0.00\n"
+        f"🎮 Games played: 0\n"
+        f"🏆 Wins: 0 | ❌ Losses: 0\n"
+        f"⭐ Level: 1",
+        parse_mode="HTML"
+    )
+
+async def referral(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    bot_username = (await context.bot.get_me()).username
+    ref_link = f"https://t.me/{bot_username}?start=ref_{user.id}"
+    await update.message.reply_text(
+        f"👥 <b>Referral System</b>\n\n"
+        f"🔗 Your referral link:\n<code>{ref_link}</code>\n\n"
+        f"👫 Friends invited: 0\n"
+        f"💰 Earned from referrals: $0.00\n\n"
+        f"For each friend you invite, you earn <b>10%</b> of their deposits!",
+        parse_mode="HTML"
+    )
+
+async def bonus(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎁 Claim Daily Bonus", callback_data="claim_daily")],
+        [InlineKeyboardButton("📅 Claim Weekly Bonus", callback_data="claim_weekly")],
+    ])
+    await update.message.reply_text(
+        "🎁 <b>Bonuses</b>\n\n"
+        "🎯 Daily Bonus: $0.10\n"
+        "📅 Weekly Bonus: $0.50\n\n"
+        "Complete quests to earn more bonuses!",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+
+async def quests(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "📋 <b>Quests</b>\n\n"
+        "✅ Play 5 games → $0.10\n"
+        "✅ Win 3 games in a row → $0.20\n"
+        "✅ Deposit $1 → $0.15\n"
+        "✅ Invite 1 friend → $0.25\n\n"
+        "Complete quests to earn rewards!",
+        parse_mode="HTML"
+    )
+
+async def balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        f"💰 <b>Balance</b>\n\n"
+        f"Available: $0.00\n"
+        f"Wagered: $0.00\n"
+        f"Total won: $0.00\n"
+        f"Total lost: $0.00",
+        parse_mode="HTML"
+    )
+
+async def send(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args or len(context.args) < 2:
+        await update.message.reply_text(
+            "💸 <b>Transfer to User</b>\n\n"
+            "Usage: /send @username amount\n"
+            "Example: <code>/send @john 1.00</code>\n\n"
+            "Your balance: $0.00",
+            parse_mode="HTML"
+        )
+        return
+    await update.message.reply_text("✅ Transfer feature coming soon!", parse_mode="HTML")
+
+async def deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("💰 USDT TRC20", callback_data="dep_usdt_trc20")],
+        [InlineKeyboardButton("💰 USDT ERC20", callback_data="dep_usdt_erc20")],
+        [InlineKeyboardButton("₿ Bitcoin",     callback_data="dep_btc")],
+    ])
+    await update.message.reply_text(
+        "💰 <b>Deposit</b>\n\n"
+        "Minimum deposit: $1.00\n"
+        "Choose your payment method:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+
+async def withdrawal(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args or len(context.args) < 2:
+        await update.message.reply_text(
+            "💸 <b>Withdrawal</b>\n\n"
+            "Usage: /withdrawal address amount\n"
+            "Example: <code>/withdrawal TXxxxxxxx 5.00</code>\n\n"
+            "Minimum withdrawal: $1.00\n"
+            "Your balance: $0.00",
+            parse_mode="HTML"
+        )
+        return
+    await update.message.reply_text("✅ Withdrawal feature coming soon!", parse_mode="HTML")
+
+
+# ══════════════════════════════════════════════
+#  GAME COMMANDS (placeholder — logic added later)
+# ══════════════════════════════════════════════
+
+async def fate(u, c):       await game_placeholder(u, c, "🎲 Fate")
+async def predict(u, c):    await game_placeholder(u, c, "🎲 Predict")
+async def mines(u, c):      await game_placeholder(u, c, "💣 Mines")
+async def tower(u, c):      await game_placeholder(u, c, "🏗 Tower")
+async def roulette(u, c):   await game_placeholder(u, c, "🃏 Roulette")
+async def wheel(u, c):      await game_placeholder(u, c, "🎡 Wheel")
+async def hearts(u, c):     await game_placeholder(u, c, "💗 Hearts")
+async def flip(u, c):       await game_placeholder(u, c, "🌑 Flip")
+async def crash(u, c):      await game_placeholder(u, c, "🚀 Crash")
+async def plinko(u, c):     await game_placeholder(u, c, "🟡 Plinko")
+async def roll(u, c):       await game_placeholder(u, c, "🌀 Roll")
+async def blackjack(u, c):  await game_placeholder(u, c, "♠ BlackJack")
+async def hilo(u, c):       await game_placeholder(u, c, "⬆ Hilo")
+async def rr(u, c):         await game_placeholder(u, c, "🔫 Russian Roulette")
+async def limbo(u, c):      await game_placeholder(u, c, "⬆ Limbo")
+async def keno(u, c):       await game_placeholder(u, c, "💎 Keno")
+async def chicken(u, c):    await game_placeholder(u, c, "🍗 Chicken")
+async def game_67(u, c):    await game_placeholder(u, c, "🎲 67")
+async def emoji_game(u, c): await game_placeholder(u, c, "🌸 Emoji")
+async def rps(u, c):        await game_placeholder(u, c, "⛰ RPS")
+async def claw(u, c):       await game_placeholder(u, c, "🕹 Claw Machine")
+async def fish(u, c):       await game_placeholder(u, c, "🎣 Fishing")
+async def luckyrow(u, c):   await game_placeholder(u, c, "🎲 Lucky Row")
+
+
+# ══════════════════════════════════════════════
+#  OTHER COMMANDS
+# ══════════════════════════════════════════════
+
+async def rank(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🥇 <b>Rank</b>\n\n"
+        "Your rank: Beginner\n"
+        "XP: 0 / 100\n\n"
+        "🏆 Top Players:\n"
+        "1. 👑 Player1 — $10,000 wagered\n"
+        "2. 🥈 Player2 — $8,500 wagered\n"
+        "3. 🥉 Player3 — $7,200 wagered",
+        parse_mode="HTML"
+    )
+
+async def vip(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "👑 <b>VIP Status</b>\n\n"
+        "Your status: Regular\n\n"
+        "🥉 Bronze  — Wager $100\n"
+        "🥈 Silver   — Wager $1,000\n"
+        "🥇 Gold     — Wager $10,000\n"
+        "💎 Diamond — Wager $100,000\n"
+        "👑 VIP      — By invitation only",
+        parse_mode="HTML"
+    )
+
+async def weekly(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🎁 <b>Weekly Bonus</b>\n\n"
+        "Next bonus in: 7 days\n"
+        "Bonus amount: $0.50\n\n"
+        "Wager more to increase your weekly bonus!",
+        parse_mode="HTML"
+    )
+
+async def matches(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "📋 <b>Game History</b>\n\n"
+        "No games played yet.\n\n"
+        "Start playing to see your history!",
+        parse_mode="HTML"
+    )
+
+async def race(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await game_placeholder(update, context, "🏎 Race")
+
+async def housebal(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🏦 <b>Bot Balance</b>\n\n"
+        "House balance: $10,000.00\n"
+        "Total wagered: $0.00\n"
+        "Total payouts: $0.00",
+        parse_mode="HTML"
+    )
+
+async def settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔔 Notifications: ON",  callback_data="toggle_notif")],
+        [InlineKeyboardButton("🌐 Language: English",  callback_data="change_lang")],
+        [InlineKeyboardButton("🔒 2FA: OFF",           callback_data="toggle_2fa")],
+    ])
+    await update.message.reply_text(
+        "⚙️ <b>Settings</b>\n\nConfigure your preferences:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+
+
+# ══════════════════════════════════════════════
+#  INLINE BUTTON HANDLER
+# ══════════════════════════════════════════════
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    data = query.data
+
+    if data == "play":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🎲 Dice",     callback_data="game_dice"),
+             InlineKeyboardButton("🎰 Slots",     callback_data="game_slots")],
+            [InlineKeyboardButton("🎳 Bowl",      callback_data="game_bowl"),
+             InlineKeyboardButton("🎯 Dart",      callback_data="game_dart")],
+            [InlineKeyboardButton("⚽ Football", callback_data="game_ball"),
+             InlineKeyboardButton("🏀 Basket",   callback_data="game_bask")],
+            [InlineKeyboardButton("💣 Mines",     callback_data="game_mines"),
+             InlineKeyboardButton("🏗 Tower",     callback_data="game_tower")],
+            [InlineKeyboardButton("🚀 Crash",     callback_data="game_crash"),
+             InlineKeyboardButton("🟡 Plinko",    callback_data="game_plinko")],
+            [InlineKeyboardButton("♠ BlackJack", callback_data="game_blackjack"),
+             InlineKeyboardButton("🃏 Roulette", callback_data="game_roulette")],
+            [InlineKeyboardButton("⬅ Back",       callback_data="back_main")],
+        ])
+        await query.edit_message_text("🎮 <b>Choose a game:</b>", reply_markup=keyboard, parse_mode="HTML")
+
+    elif data == "withdraw":
+        await query.edit_message_text(
+            "💸 <b>Withdrawal</b>\n\n"
+            "Use: <code>/withdrawal address amount</code>\n"
+            "Minimum: $1.00\n"
+            "Balance: $0.00",
+            parse_mode="HTML"
+        )
+
+    elif data == "deposit":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("💰 USDT TRC20", callback_data="dep_usdt_trc20")],
+            [InlineKeyboardButton("💰 USDT ERC20", callback_data="dep_usdt_erc20")],
+            [InlineKeyboardButton("₿ Bitcoin",     callback_data="dep_btc")],
+            [InlineKeyboardButton("⬅ Back",        callback_data="back_main")],
+        ])
+        await query.edit_message_text(
+            "💰 <b>Deposit</b>\n\nChoose payment method:",
+            reply_markup=keyboard,
+            parse_mode="HTML"
+        )
+
+    elif data == "profile":
+        user = update.effective_user
+        await query.edit_message_text(
+            f"👤 <b>Profile</b>\n\n"
+            f"🆔 ID: <code>{user.id}</code>\n"
+            f"👤 Name: {user.full_name}\n"
+            f"💰 Balance: $0.00\n"
+            f"👑 Wagers: $0.00",
+            parse_mode="HTML"
+        )
+
+    elif data == "bonuses":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🎁 Daily Bonus",  callback_data="claim_daily")],
+            [InlineKeyboardButton("📅 Weekly Bonus", callback_data="claim_weekly")],
+            [InlineKeyboardButton("⬅ Back",          callback_data="back_main")],
+        ])
+        await query.edit_message_text(
+            "🎁 <b>Bonuses</b>\n\nDaily: $0.10\nWeekly: $0.50",
+            reply_markup=keyboard,
+            parse_mode="HTML"
+        )
+
+    elif data.startswith("game_"):
+        game_name = data.replace("game_", "").upper()
+        await query.edit_message_text(
+            f"🎮 <b>{game_name}</b>\n\nGame logic coming soon!\n💰 Balance: $0.00",
+            parse_mode="HTML"
+        )
+
+    elif data == "back_main":
+        await query.edit_message_text(
+            "🐱 Welcome to <b>Raika Game</b>\n\n"
+            "💰 Balance: $0.00\n👑 Wagers: $0.00",
+            reply_markup=main_menu_keyboard(),
+            parse_mode="HTML"
+        )
+
+    elif data in ("claim_daily", "claim_weekly"):
+        await query.answer("✅ Bonus claimed! (coming soon)", show_alert=True)
+
+    elif data.startswith("dep_"):
+        await query.answer("💰 Deposit address will appear here soon!", show_alert=True)
+
+    elif data in ("toggle_notif", "change_lang", "toggle_2fa"):
+        await query.answer("⚙️ Setting updated (coming soon)!", show_alert=True)
+
+    else:
+        await query.answer("⚙️ Feature coming soon!")
+
+
+# ══════════════════════════════════════════════
+#  BOT COMMANDS REGISTRATION (shows in menu)
+# ══════════════════════════════════════════════
+
+async def set_commands(app: Application):
+    commands = [
+        # Account
+        BotCommand("start",      "📖 Menu"),
+        BotCommand("help",       "❓ Commands list"),
+        BotCommand("play",       "🎮 Start play"),
+        BotCommand("profile",    "👤 Profile"),
+        BotCommand("referral",   "👥 Referral system"),
+        BotCommand("bonus",      "🎁 Bonuses"),
+        BotCommand("quests",     "📋 Quests"),
+        BotCommand("balance",    "💰 Balance"),
+        BotCommand("send",       "💸 Transfer to user"),
+        BotCommand("deposit",    "💰 Deposit"),
+        BotCommand("withdrawal", "💸 Withdrawal"),
+        # Games
+        BotCommand("dice",       "🎲 Play Dice"),
+        BotCommand("fate",       "🎲 Play Fate"),
+        BotCommand("slots",      "🎰 Play Slot"),
+        BotCommand("bowl",       "🎳 Play Bowling"),
+        BotCommand("dart",       "🎯 Play Dart"),
+        BotCommand("ball",       "⚽ Play Football"),
+        BotCommand("bask",       "🏀 Play Basketball"),
+        BotCommand("predict",    "🎲 Play Predict"),
+        BotCommand("mines",      "💣 Play Mines"),
+        BotCommand("tower",      "🏗 Play Tower"),
+        BotCommand("roulette",   "🃏 Play Roulette"),
+        BotCommand("wheel",      "🎡 Play Wheel"),
+        BotCommand("hearts",     "💗 Play Hearts"),
+        BotCommand("flip",       "🌑 Play Flip"),
+        BotCommand("crash",      "🚀 Play Crash"),
+        BotCommand("plinko",     "🟡 Play Plinko"),
+        BotCommand("roll",       "🌀 Play Roll"),
+        BotCommand("blackjack",  "♠ Play BlackJack"),
+        BotCommand("hilo",       "⬆ Play Hilo"),
+        BotCommand("rr",         "🔫 Russian Roulette"),
+        BotCommand("limbo",      "⬆ Play Limbo"),
+        BotCommand("keno",       "💎 Play Keno"),
+        BotCommand("chicken",    "🍗 Play Chicken"),
+        BotCommand("67",         "🎲 Play 67"),
+        BotCommand("emoji",      "🌸 Play Emoji"),
+        BotCommand("rps",        "⛰ Play RPS"),
+        BotCommand("claw",       "🕹 Play Claw Machine"),
+        BotCommand("fish",       "🎣 Play Fishing"),
+        BotCommand("luckyrow",   "🎲 Play Lucky Row"),
+        # Other
+        BotCommand("rank",       "🥇 Rank"),
+        BotCommand("vip",        "👑 VIP status"),
+        BotCommand("weekly",     "🎁 Weekly bonus"),
+        BotCommand("matches",    "📋 Game history"),
+        BotCommand("race",       "🏎 Race"),
+        BotCommand("housebal",   "🏦 Bot balance"),
+        BotCommand("settings",   "⚙️ Settings"),
+    ]
+    await app.bot.set_my_commands(commands)
+
+
+# ══════════════════════════════════════════════
+#  MAIN
+# ══════════════════════════════════════════════
+
+def main():
+    app = Application.builder().token(BOT_TOKEN).post_init(set_commands).build()
+
+    # Account
+    app.add_handler(CommandHandler("start",      start))
+    app.add_handler(CommandHandler("help",       help_command))
+    app.add_handler(CommandHandler("play",       play))
+    app.add_handler(CommandHandler("profile",    profile))
+    app.add_handler(CommandHandler("referral",   referral))
+    app.add_handler(CommandHandler("bonus",      bonus))
+    app.add_handler(CommandHandler("quests",     quests))
+    app.add_handler(CommandHandler("balance",    balance))
+    app.add_handler(CommandHandler("send",       send))
+    app.add_handler(CommandHandler("deposit",    deposit))
+    app.add_handler(CommandHandler("withdrawal", withdrawal))
+
+    # Games
+    app.add_handler(CommandHandler("dice",      dice))
+    app.add_handler(CommandHandler("fate",      fate))
+    app.add_handler(CommandHandler("slots",     slots))
+    app.add_handler(CommandHandler("bowl",      bowl))
+    app.add_handler(CommandHandler("dart",      dart))
+    app.add_handler(CommandHandler("ball",      ball))
+    app.add_handler(CommandHandler("bask",      bask))
+    app.add_handler(CommandHandler("predict",   predict))
+    app.add_handler(CommandHandler("mines",     mines))
+    app.add_handler(CommandHandler("tower",     tower))
+    app.add_handler(CommandHandler("roulette",  roulette))
+    app.add_handler(CommandHandler("wheel",     wheel))
+    app.add_handler(CommandHandler("hearts",    hearts))
+    app.add_handler(CommandHandler("flip",      flip))
+    app.add_handler(CommandHandler("crash",     crash))
+    app.add_handler(CommandHandler("plinko",    plinko))
+    app.add_handler(CommandHandler("roll",      roll))
+    app.add_handler(CommandHandler("blackjack", blackjack))
+    app.add_handler(CommandHandler("hilo",      hilo))
+    app.add_handler(CommandHandler("rr",        rr))
+    app.add_handler(CommandHandler("limbo",     limbo))
+    app.add_handler(CommandHandler("keno",      keno))
+    app.add_handler(CommandHandler("chicken",   chicken))
+    app.add_handler(CommandHandler("67",        game_67))
+    app.add_handler(CommandHandler("emoji",     emoji_game))
+    app.add_handler(CommandHandler("rps",       rps))
+    app.add_handler(CommandHandler("claw",      claw))
+    app.add_handler(CommandHandler("fish",      fish))
+    app.add_handler(CommandHandler("luckyrow",  luckyrow))
+
+    # Other
+    app.add_handler(CommandHandler("rank",     rank))
+    app.add_handler(CommandHandler("vip",      vip))
+    app.add_handler(CommandHandler("weekly",   weekly))
+    app.add_handler(CommandHandler("matches",  matches))
+    app.add_handler(CommandHandler("race",     race))
+    app.add_handler(CommandHandler("housebal", housebal))
+    app.add_handler(CommandHandler("settings", settings))
+
+    # Callbacks
+    app.add_handler(CallbackQueryHandler(button_handler))
+
+    print("🎮 Game Bot started!")
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()

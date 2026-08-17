@@ -1,0 +1,317 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: admin
+    description: Raiyka admin operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get dashboard statistics
+      responses:
+        "200":
+          description: Dashboard statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+        "401":
+          description: Unauthorized
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [admin]
+      summary: Search and list bot users
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        "200":
+          description: User list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUsersPage"
+        "401":
+          description: Unauthorized
+  /admin/users/{telegramId}:
+    get:
+      operationId: getAdminUser
+      tags: [admin]
+      summary: Get one Telegram user
+      parameters:
+        - name: telegramId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+        "401":
+          description: Unauthorized
+        "404":
+          description: User not found
+  /admin/users/{telegramId}/balance:
+    post:
+      operationId: adjustAdminUserBalance
+      tags: [admin]
+      summary: Adjust a user's coin or real balance
+      parameters:
+        - name: telegramId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BalanceAdjustmentInput"
+      responses:
+        "200":
+          description: Updated user balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+        "400":
+          description: Invalid adjustment
+        "401":
+          description: Unauthorized
+        "404":
+          description: User not found
+  /admin/broadcast:
+    post:
+      operationId: createAdminBroadcast
+      tags: [admin]
+      summary: Broadcast a Telegram message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BroadcastInput"
+      responses:
+        "200":
+          description: Broadcast result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BroadcastResult"
+        "400":
+          description: Invalid broadcast
+        "401":
+          description: Unauthorized
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    AdminDashboard:
+      type: object
+      properties:
+        totalUsers:
+          type: number
+        activeUsers24h:
+          type: number
+        totalGames:
+          type: number
+        totalWagered:
+          type: number
+        totalPayouts:
+          type: number
+        coinBalance:
+          type: number
+        realBalance:
+          type: number
+        recentUsers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUserSummary"
+      required:
+        - totalUsers
+        - activeUsers24h
+        - totalGames
+        - totalWagered
+        - totalPayouts
+        - coinBalance
+        - realBalance
+        - recentUsers
+    AdminUserSummary:
+      type: object
+      properties:
+        telegramId:
+          type: string
+        username:
+          type: ["string", "null"]
+        displayName:
+          type: string
+        coins:
+          type: number
+        realBalance:
+          type: number
+        gamesPlayed:
+          type: number
+        wins:
+          type: number
+        lastSeenAt:
+          type: ["string", "null"]
+      required:
+        - telegramId
+        - username
+        - displayName
+        - coins
+        - realBalance
+        - gamesPlayed
+        - wins
+        - lastSeenAt
+    AdminUsersPage:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUserSummary"
+        total:
+          type: number
+      required:
+        - users
+        - total
+    AdminUserDetail:
+      allOf:
+        - $ref: "#/components/schemas/AdminUserSummary"
+        - type: object
+          properties:
+            firstSeenAt:
+              type: ["string", "null"]
+            language:
+              type: ["string", "null"]
+            isBlocked:
+              type: boolean
+            totalWagered:
+              type: number
+            totalWon:
+              type: number
+            totalLost:
+              type: number
+            games:
+              type: array
+              items:
+                $ref: "#/components/schemas/AdminGameRecord"
+          required:
+            - firstSeenAt
+            - language
+            - isBlocked
+            - totalWagered
+            - totalWon
+            - totalLost
+            - games
+    AdminGameRecord:
+      type: object
+      properties:
+        game:
+          type: string
+        wallet:
+          type: string
+        bet:
+          type: number
+        multiplier:
+          type: number
+        outcome:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - game
+        - wallet
+        - bet
+        - multiplier
+        - outcome
+        - createdAt
+    BalanceAdjustmentInput:
+      type: object
+      properties:
+        wallet:
+          type: string
+          enum: [coins, real]
+        amount:
+          type: number
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - wallet
+        - amount
+        - reason
+    BroadcastInput:
+      type: object
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        audience:
+          type: string
+          enum: [all, active]
+      required:
+        - message
+        - audience
+    BroadcastResult:
+      type: object
+      properties:
+        sent:
+          type: number
+        failed:
+          type: number
+        total:
+          type: number
+      required:
+        - sent
+        - failed
+        - total
+

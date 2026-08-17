@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Raiyka Admin"
+description = "A protected admin dashboard for Raiyka Game with broadcast messaging, live bot statistics, user search, user details, and balance management backed by MongoDB."
+version = "1.0.0"
+id = "artifacts/raiyka-admin"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23488
+
+[services.development]
+run = "pnpm --filter @workspace/raiyka-admin run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/raiyka-admin", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/raiyka-admin/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23488"
+BASE_PATH = "/"
