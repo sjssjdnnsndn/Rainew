@@ -21,3 +21,9 @@ timeoutMs = 20000
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+ADMIN_TELEGRAM_IDS = "8883381524"
+MONGODB_DB_NAME = "raiyka"
