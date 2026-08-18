@@ -59,7 +59,9 @@ BONUS_TIMEZONE = ZoneInfo("Asia/Kolkata")
 MIN_COIN_BET = 50
 MIN_DEPOSIT = Decimal("0.50")
 MIN_WITHDRAWAL = Decimal("3.00")
-DEFAULT_MULTIPLIER = Decimal("1.92")
+DEFAULT_MULTIPLIER = Decimal("1.93")
+INITIAL_HOUSE_BALANCE = Decimal("100000.00")
+HOUSE_SETTINGS_ID = "house"
 BET_OPTIONS = (50, 123, 246)
 REAL_BET_OPTIONS = (Decimal("0.50"), Decimal("1.00"), Decimal("2.00"))
 PAYMENT_ASSETS = {
@@ -92,6 +94,7 @@ class ActiveMatch:
     session: GameSession
     chat_id: int
     mention: str
+    house_reserved: Decimal = Decimal("0.00")
     round_number: int = 0
     user_points: int = 0
     bot_points: int = 0
@@ -114,6 +117,8 @@ class MongoStore:
         self.payment_methods = self.db["paymentMethods"]
         self.deposits = self.db["deposits"]
         self.withdrawals = self.db["withdrawals"]
+        self.approved_groups = self.db["approvedGroups"]
+        self.system_settings = self.db["systemSettings"]
         self.locks: dict[int, asyncio.Lock] = {}
 
     def ensure_indexes(self) -> None:
@@ -127,6 +132,18 @@ class MongoStore:
         self.deposits.create_index("status")
         self.withdrawals.create_index([("telegramId", 1), ("createdAt", -1)])
         self.withdrawals.create_index("status")
+        self.approved_groups.create_index("approvedAt")
+        self.system_settings.update_one(
+            {"_id": HOUSE_SETTINGS_ID},
+            {
+                "$setOnInsert": {
+                    "houseBalance": self._decimal(INITIAL_HOUSE_BALANCE),
+                    "houseReserved": self._decimal(Decimal("0.00")),
+                    "createdAt": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
 
     @staticmethod
     def _decimal(value: Decimal) -> Any:
@@ -204,6 +221,77 @@ class MongoStore:
         self.ensure_user_id(user_id)
         doc = self.users.find_one({"_id": str(user_id)}, {"realBalance": 1})
         return self._as_decimal((doc or {}).get("realBalance"))
+
+    def house_balance(self) -> Decimal:
+        doc = self.system_settings.find_one({"_id": HOUSE_SETTINGS_ID})
+        return self._as_decimal((doc or {}).get("houseBalance"))
+
+    def reserve_house_payout(self, amount: Decimal) -> bool:
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        result = self.system_settings.update_one(
+            {
+                "_id": HOUSE_SETTINGS_ID,
+                "$expr": {
+                    "$gte": [
+                        {"$subtract": ["$houseBalance", "$houseReserved"]},
+                        self._decimal(amount),
+                    ]
+                },
+            },
+            {"$inc": {"houseReserved": self._decimal(amount)}},
+        )
+        return result.modified_count == 1
+
+    def release_house_payout(self, amount: Decimal) -> None:
+        amount = amount.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        self.system_settings.update_one(
+            {"_id": HOUSE_SETTINGS_ID},
+            {"$inc": {"houseReserved": self._decimal(-amount)}},
+        )
+
+    def settle_house_game(
+        self,
+        won: bool,
+        bet: Decimal,
+        payout: Decimal,
+        reserved_payout: Decimal,
+    ) -> None:
+        delta = (bet - payout) if won else bet
+        self.system_settings.update_one(
+            {"_id": HOUSE_SETTINGS_ID},
+            {
+                "$inc": {
+                    "houseBalance": self._decimal(delta),
+                    "houseReserved": self._decimal(-reserved_payout),
+                }
+            },
+        )
+
+    def is_group_approved(self, chat_id: int) -> bool:
+        return self.approved_groups.find_one({"_id": str(chat_id)}) is not None
+
+    def approve_group(self, chat: Any, admin_id: int, reference: str) -> None:
+        self.approved_groups.update_one(
+            {"_id": str(chat.id)},
+            {
+                "$set": {
+                    "chatId": str(chat.id),
+                    "title": chat.title or str(chat.id),
+                    "username": getattr(chat, "username", None),
+                    "type": chat.type,
+                    "reference": reference,
+                    "approvedBy": str(admin_id),
+                    "approvedAt": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+
+    def approved_group_list(self) -> list[dict[str, Any]]:
+        return list(self.approved_groups.find().sort("approvedAt", -1))
+
+    def remove_approved_group(self, chat_id: str) -> bool:
+        return self.approved_groups.delete_one({"_id": str(chat_id)}).deleted_count == 1
 
     def claim_daily_bonus(self, user_id: int) -> bool:
         self.ensure_user_id(user_id)
@@ -694,6 +782,36 @@ def is_admin(user_id: int | None) -> bool:
     return user_id is not None and user_id in ADMIN_TELEGRAM_IDS
 
 
+def is_group_chat(update: Update) -> bool:
+    chat = update.effective_chat
+    return bool(chat and chat.type in {"group", "supergroup"})
+
+
+def can_play_in_chat(update: Update) -> bool:
+    chat = update.effective_chat
+    return bool(chat and is_group_chat(update) and WALLETS.is_group_approved(chat.id))
+
+
+async def send_play_access_message(update: Update) -> None:
+    await send_or_edit(
+        update,
+        "⛔ <b>This group is not approved for games.</b>\n\n"
+        "Ask the bot administrator to approve this group from the admin panel.",
+    )
+
+
+def group_reference(value: str) -> str:
+    value = value.strip()
+    if re.fullmatch(r"-?\d+", value):
+        return value
+    if value.startswith("@"):
+        return value
+    match = re.fullmatch(r"https?://t\.me/([A-Za-z0-9_]+)(?:/.*)?/?", value)
+    if match:
+        return f"@{match.group(1)}"
+    raise ValueError
+
+
 def asset_label(asset: str) -> str:
     return PAYMENT_ASSETS.get(asset, asset.upper())
 
@@ -707,6 +825,7 @@ def admin_keyboard() -> InlineKeyboardMarkup:
             ],
             [InlineKeyboardButton("📣 Broadcast", callback_data="admin|broadcast")],
             [InlineKeyboardButton("💳 Payment settings", callback_data="admin|payments")],
+            [InlineKeyboardButton("👥 Approved groups", callback_data="admin|groups")],
             [InlineKeyboardButton("⬅ Main menu", callback_data="home")],
         ]
     )
@@ -1030,12 +1149,28 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def play(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not can_play_in_chat(update):
+        await send_play_access_message(update)
+        return
     await update.message.reply_text(
         "🎮 <b>Choose a game:</b>", reply_markup=games_keyboard(), parse_mode="HTML"
     )
 
 
+async def house_balance_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    await update.message.reply_text(
+        "🏦 <b>House balance</b>\n\n"
+        f"Current house balance: <b>{money(WALLETS.house_balance())}</b>",
+        parse_mode="HTML",
+    )
+
+
 async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not can_play_in_chat(update):
+        await send_play_access_message(update)
+        return
     WALLETS.ensure_user(update.effective_user)
     command = update.message.text.split()[0].lstrip("/").split("@")[0]
     if context.args:
@@ -1220,6 +1355,55 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 [InlineKeyboardButton("⬅ Admin panel", callback_data="admin|home")],
             ]
         ),
+    )
+
+
+async def admin_groups(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    groups = WALLETS.approved_group_list()
+    lines = ["👥 <b>Approved groups</b>", ""]
+    rows: list[list[InlineKeyboardButton]] = []
+    if not groups:
+        lines.append("No groups approved yet.")
+    else:
+        for group in groups:
+            title = html.escape(str(group.get("title") or group.get("_id")))
+            username = (
+                f"@{html.escape(group['username'])}"
+                if group.get("username")
+                else "private group"
+            )
+            lines.append(f"• <b>{title}</b> · {username}")
+            lines.append(f"  ID: <code>{html.escape(str(group.get('_id')))}</code>")
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        f"❌ Remove {str(group.get('title') or group.get('_id'))[:24]}",
+                        callback_data=f"admin|group|remove|{group.get('_id')}",
+                    )
+                ]
+            )
+    rows.extend(
+        [
+            [InlineKeyboardButton("➕ Approve group", callback_data="admin|group|add")],
+            [InlineKeyboardButton("⬅ Admin panel", callback_data="admin|home")],
+        ]
+    )
+    await send_or_edit(update, "\n".join(lines), callback_keyboard(rows))
+
+
+async def admin_group_add_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    ADMIN_ACTIONS[update.effective_user.id] = "group_add"
+    await send_or_edit(
+        update,
+        "➕ <b>Approve a group</b>\n\n"
+        "Send the public group link or @username.\n"
+        "The bot must already be added to that group.\n\n"
+        "Example: <code>https://t.me/your_group</code>\n"
+        "Private groups can use their numeric chat ID.",
     )
 
 
@@ -1616,6 +1800,33 @@ async def admin_message_handler(
         return
 
     admin_action = ADMIN_ACTIONS.get(user_id, "")
+    if admin_action == "group_add":
+        try:
+            reference = group_reference(value)
+            chat = await context.bot.get_chat(reference)
+            if chat.type not in {"group", "supergroup"}:
+                raise ValueError("not_group")
+        except ValueError:
+            await update.message.reply_text(
+                "❌ Send a public group link, @username, or numeric group chat ID."
+            )
+            return
+        except TelegramError:
+            await update.message.reply_text(
+                "❌ I could not access that group. Add the bot to the group first, "
+                "then send its public link or numeric chat ID."
+            )
+            return
+        ADMIN_ACTIONS.pop(user_id, None)
+        WALLETS.approve_group(chat, user_id, value)
+        await update.message.reply_text(
+            f"✅ Approved group: <b>{html.escape(chat.title or str(chat.id))}</b>\n"
+            "Game commands and play buttons will work only in approved groups.",
+            parse_mode="HTML",
+            reply_markup=admin_keyboard(),
+        )
+        return
+
     if admin_action.startswith("payment_address:"):
         if not value:
             await update.message.reply_text("❌ Send a wallet address.")
@@ -1797,6 +2008,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     user_id = update.effective_user.id
     WALLETS.ensure_user(update.effective_user)
 
+    game_callback = (
+        data == "play"
+        or data == "start_game"
+        or data.startswith(
+            ("g|", "wallet|", "help|", "custom|", "b|", "p|", "m|", "cancel|")
+        )
+    )
+    if game_callback and not can_play_in_chat(update):
+        await send_play_access_message(update)
+        return
+
     if data == "home":
         await send_or_edit(
             update,
@@ -1809,6 +2031,19 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     if data == "admin|stats":
         await admin_stats(update, context)
+        return
+    if data == "admin|groups":
+        await admin_groups(update, context)
+        return
+    if data == "admin|group|add":
+        await admin_group_add_prompt(update, context)
+        return
+    if data.startswith("admin|group|remove|"):
+        if not is_admin(user_id):
+            return
+        group_id = data.rsplit("|", 1)[1]
+        WALLETS.remove_approved_group(group_id)
+        await admin_groups(update, context)
         return
     if data == "admin|payments":
         await admin_payment_settings(update, context)
@@ -2027,6 +2262,13 @@ async def finish_match(
             Decimal("0.01"), rounding=ROUND_DOWN
         )
         WALLETS.credit(user_id, session.wallet, payout)
+    if session.wallet == "real" and match.house_reserved > 0:
+        WALLETS.settle_house_game(
+            won=won,
+            bet=session.bet,
+            payout=payout,
+            reserved_payout=match.house_reserved,
+        )
     WALLETS.record_game(user_id, session, won, payout)
 
     final_balance = (
@@ -2147,8 +2389,27 @@ async def play_match(
         await query.answer("A game is already running.", show_alert=True)
         return
 
+    reserved_payout = Decimal("0.00")
     async with lock:
+        if session.wallet == "real":
+            reserved_payout = (session.bet * session.multiplier).quantize(
+                Decimal("0.01"), rounding=ROUND_DOWN
+            )
+            if not WALLETS.reserve_house_payout(reserved_payout):
+                await query.edit_message_text(
+                    "⚠️ <b>Game temporarily unavailable</b>\n\n"
+                    "The house balance cannot cover this payout right now. "
+                    "Please try again later.",
+                    reply_markup=callback_keyboard(
+                        [[InlineKeyboardButton("⬅ Back", callback_data=f"g|{session.game_key}")]]
+                    ),
+                    parse_mode="HTML",
+                )
+                return
+
         if not WALLETS.debit(user_id, session.wallet, session.bet):
+            if reserved_payout > 0:
+                WALLETS.release_house_payout(reserved_payout)
             await query.edit_message_text(
                 "⚠️ <b>Not enough funds to play</b>\n\n"
                 f"Coins: {WALLETS.coin_balance(user_id)}\n"
@@ -2174,6 +2435,7 @@ async def play_match(
             session=session,
             chat_id=chat_id,
             mention=player_mention(update.effective_user),
+            house_reserved=reserved_payout,
         )
         SESSIONS.pop(user_id, None)
 
@@ -2192,6 +2454,7 @@ async def set_commands(app: Application) -> None:
         BotCommand("slots", "Play Slots"),
         BotCommand("profile", "Profile"),
         BotCommand("bonuses", "Daily bonus"),
+        BotCommand("hb", "Public house balance"),
         BotCommand("admin", "Admin panel"),
         BotCommand("deposit", "Top up real balance"),
         BotCommand("withdrawal", "Withdrawal"),
@@ -2209,6 +2472,7 @@ def build_application() -> Application:
     app.add_handler(CommandHandler("play", play))
     app.add_handler(CommandHandler("profile", profile))
     app.add_handler(CommandHandler("bonuses", bonuses))
+    app.add_handler(CommandHandler("hb", house_balance_command))
     app.add_handler(CommandHandler("admin", admin_panel))
     app.add_handler(CommandHandler("deposit", deposit))
     app.add_handler(CommandHandler("withdrawal", withdrawal))
