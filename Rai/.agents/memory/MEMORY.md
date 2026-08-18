@@ -1,2 +1,3 @@
 - [Python dependency setup](python-nix-packages.md) — use matching Nix Python package attributes; pip targets the immutable runtime and fails.
 - [Telegram turn-based matches](telegram-turn-based-matches.md) — bot rolls first, tags the player, then scores incoming user dice messages against the stored bot turn.
+- [Telegram polling ownership](telegram-polling-ownership.md) — only one polling process may use a bot token; duplicate instances cause intermittent 409 update conflicts.
