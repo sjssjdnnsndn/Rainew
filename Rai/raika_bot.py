@@ -451,7 +451,6 @@ class MongoStore:
             "asset": asset,
             "label": PAYMENT_ASSETS.get(asset, asset),
             "address": doc.get("address"),
-            "qrFileId": doc.get("qrFileId"),
             "updatedAt": doc.get("updatedAt"),
         }
 
@@ -462,20 +461,6 @@ class MongoStore:
                 "$set": {
                     "asset": asset,
                     "address": address.strip(),
-                    "updatedAt": datetime.now(timezone.utc),
-                    "updatedBy": str(admin_id),
-                }
-            },
-            upsert=True,
-        )
-
-    def set_payment_qr(self, asset: str, qr_file_id: str, admin_id: int) -> None:
-        self.payment_methods.update_one(
-            {"asset": asset},
-            {
-                "$set": {
-                    "asset": asset,
-                    "qrFileId": qr_file_id,
                     "updatedAt": datetime.now(timezone.utc),
                     "updatedBy": str(admin_id),
                 }
@@ -778,11 +763,6 @@ def admin_payment_asset_keyboard(asset: str) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     "✏️ Set address", callback_data=f"admin|payment|address|{asset}"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    "🖼 Set QR image", callback_data=f"admin|payment|qr|{asset}"
                 )
             ],
             [
@@ -1155,19 +1135,8 @@ async def send_payment_details(
     query = update.callback_query
     if query:
         await query.edit_message_text(text, reply_markup=markup, parse_mode="HTML")
-        if method.get("qrFileId"):
-            await context.bot.send_photo(
-                chat_id=update.effective_chat.id,
-                photo=method["qrFileId"],
-                caption=f"{asset_label(asset)} QR for {money(amount)}",
-            )
     elif update.message:
         await update.message.reply_text(text, reply_markup=markup, parse_mode="HTML")
-        if method.get("qrFileId"):
-            await update.message.reply_photo(
-                photo=method["qrFileId"],
-                caption=f"{asset_label(asset)} QR for {money(amount)}",
-            )
 
 
 async def withdrawal(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1261,13 +1230,12 @@ async def admin_payment_settings(update: Update, context: ContextTypes.DEFAULT_T
     for asset, label in PAYMENT_ASSETS.items():
         method = WALLETS.payment_method(asset)
         address_state = "✅" if method.get("address") else "⚠️"
-        qr_state = "✅" if method.get("qrFileId") else "⚪"
-        configured.append(f"{address_state} {qr_state} {label}")
+        configured.append(f"{address_state} {label}")
     await send_or_edit(
         update,
         "💳 <b>Payment settings</b>\n\n"
-        "Set the receiving address and QR image for each supported deposit asset.\n"
-        "Users will see these details after entering their deposit amount.\n\n"
+        "Set the receiving address for each supported deposit asset.\n"
+        "Users will see the address after entering their deposit amount.\n\n"
         + "\n".join(configured),
         admin_payment_settings_keyboard(),
     )
@@ -1278,12 +1246,10 @@ async def admin_payment_asset(update: Update, asset: str) -> None:
         return
     method = WALLETS.payment_method(asset)
     address = html.escape(str(method.get("address") or "Not set"))
-    qr_status = "Set" if method.get("qrFileId") else "Not set"
     await send_or_edit(
         update,
         f"💳 <b>{html.escape(asset_label(asset))}</b>\n\n"
         f"Address: <code>{address}</code>\n"
-        f"QR image: <b>{qr_status}</b>\n\n"
         "Use the buttons below to update what users see during deposits.",
         admin_payment_asset_keyboard(asset),
     )
@@ -1650,19 +1616,6 @@ async def admin_message_handler(
         return
 
     admin_action = ADMIN_ACTIONS.get(user_id, "")
-    if admin_action.startswith("payment_qr:"):
-        if not update.message.photo:
-            await update.message.reply_text("🖼 Please send the QR as an image.")
-            return
-        asset = admin_action.split(":", 1)[1]
-        ADMIN_ACTIONS.pop(user_id, None)
-        WALLETS.set_payment_qr(asset, update.message.photo[-1].file_id, user_id)
-        await update.message.reply_text(
-            f"✅ QR image saved for {asset_label(asset)}.",
-            reply_markup=admin_payment_asset_keyboard(asset),
-        )
-        return
-
     if admin_action.startswith("payment_address:"):
         if not value:
             await update.message.reply_text("❌ Send a wallet address.")
@@ -1868,16 +1821,6 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await send_or_edit(
             update,
             f"✏️ Send the {asset_label(asset)} receiving address.",
-        )
-        return
-    if data.startswith("admin|payment|qr|"):
-        if not is_admin(user_id):
-            return
-        asset = data.rsplit("|", 1)[1]
-        ADMIN_ACTIONS[user_id] = f"payment_qr:{asset}"
-        await send_or_edit(
-            update,
-            f"🖼 Send the QR image for {asset_label(asset)}.",
         )
         return
     if data.startswith("admin|payment|"):
